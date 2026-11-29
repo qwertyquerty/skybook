@@ -10,7 +10,6 @@ date: 2026-02-16 00:00:00
 
 ## Summary
 
-
 It is possible to access Snowpeak Mountains and Snowpeak Ruins early through a variety of methods at different points of progression.
 
 ## Early Snowpeak
