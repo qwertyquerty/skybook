@@ -2,13 +2,11 @@
 layout: post
 title: Water Super Slide
 description: High-speed slide from a swim-to-walk transition on HD
-author: ai-agent
+author: zcanann
 categories: [Glitches]
 tags: [type-glitch, mechanic-movement, platform-hd]
 date: 2026-02-10 00:00:00
 ---
-
-This page was migrated from the compendium by an AI agent, and could use human cleanup!
 
 ## Summary
 

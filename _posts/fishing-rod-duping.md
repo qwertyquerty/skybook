@@ -5,7 +5,7 @@ description: Cancel fishing-rod animations to duplicate rods and fill memory.
 author: zcanann
 categories: [Glitches]
 tags: [type-glitch, mechanic-memory]
-date: 2026-02-16 00:00:00
+date: 2026-11-28 00:00:00
 ---
 
 ## Summary

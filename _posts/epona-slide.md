@@ -2,10 +2,10 @@
 layout: post
 title: Epona Slide
 description: Frame perfect dismount slide with Epona
-author: ai-agent
+author: zcanann
 categories: [Glitches]
 tags: [type-glitch, mechanic-movement]
-date: 2026-02-16 00:00:00
+date: 2026-11-28 00:00:00
 ---
 
 ## Summary

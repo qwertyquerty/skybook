@@ -14,7 +14,7 @@ A fast damage setup can defeat Kargorak much faster than normal.
 
 ## Water Crash
 
-Lure Kargarok into water and get grabbed as it dies to trigger a crash. This is only possible from obtaining Iron Boots Early (Citation Needed) after performing Early master Sword (Citation Needed).
+Lure Kargarok into water and get grabbed as it dies to trigger a crash. This is only possible from obtaining Iron Boots Early (Citation Needed) after performing [Early Master Sword](/posts/early-master-sword).
 
 {% youtube UJ2sRZPQljU %}
 
