@@ -41,7 +41,7 @@ Since this actor needs to be present, there are limited save locations we can us
 
 ### Stage Properties
 
-The stage variable in iteself does also set other variables. There are a lot of them and not all are thoroughly documented. Those can be for example what music play, Epona's speed modifyer and sometimes even present actors.
+The stage variable in itself does also set other variables. There are a lot of them and not all are thoroughly documented. Those can be for example what music play, Epona's speed modifier and sometimes even present actors.
 
 Most importantly for this though is that also the layer of the stage gets set. 
 
@@ -85,7 +85,7 @@ For the King Bulblin Cutscenes you spawn in, the game always tries to spawn Epon
 
 DragonBane0 has created a BiTE table with all of the Savmem actors in this game and their effect on BiTE. You can find this table [here](https://docs.google.com/spreadsheets/d/1rrU7KF9PcrdIb-qs2HvGYCCLHY4mQcIPgNvQtwO2Vdo)
 
-To read it, in the first collumn it mentiones the Stage, in the second column the Room, in the third the Savepoint and in the fourth the description of what happens. The Savepoint can look something like this `Global: 00->00`. The Global mentioned in this is the layer. The Savmem actor can either be present in a specific layer or in all layers which then is Global. The second value is the Room and the third is the spawn point. Keep in mind that this table here is displaying values in hex and not in decimal like this page has done
+To read it, in the first column it mentions the Stage, in the second column the Room, in the third the Savepoint and in the fourth the description of what happens. The Savepoint can look something like this `Global: 00->00`. The Global mentioned in this is the layer. The Savmem actor can either be present in a specific layer or in all layers which then is Global. The second value is the Room and the third is the spawn point. Keep in mind that this table here is displaying values in hex and not in decimal like this page has done
 
 As you can see in this table, there are no valid save points that lead to any of those cutscene spawn points. If they existed, early desert or even a credits warp would be possible. The only saves we can make use of are ones that spawn in the King Bulblin fight.
 
@@ -103,7 +103,7 @@ What is more interesting though is that the event flag `0x0F` on offset `0x08`, 
 
 ### Not Skipping the Cutscene
 
-In case the cutscene of the King Bulblin fight is not skipped, the game does not properly update the stage and still has the stage properties of the stage, the save from BiTE was used on. So as previously mentioned, the music or Epona's speed modifyer can change if your BiTE save is in Faron.
+In case the cutscene of the King Bulblin fight is not skipped, the game does not properly update the stage and still has the stage properties of the stage, the save from BiTE was used on. So as previously mentioned, the music or Epona's speed modifier can change if your BiTE save is in Faron.
 
 Those properties have not been thoroughly documented but there has not yet been much motivation to look into that since most of the stage properties ,with the exception of the layer, are probably not having a big impact on the outcome of the fight.
 
