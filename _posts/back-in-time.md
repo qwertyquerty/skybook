@@ -41,7 +41,7 @@ After voiding out the hud appears and you can not bring out the logo anymore. Yo
 
 Once Back in Time is initialized, we are on **3 hearts**. The damage we would have taken from the respawn is carried over to our next time we void out. That means performing BiT by voiding, will immediately put us on **1 heart**. Using Ooccoo made us not take damage at all so we stay at **2 hearts** after one time voiding, giving us the chance to void again... which is useless. 
 
-If voiding in lava is queued, then after voiding during BiT, we are put on **0 hearts**. We won't be able to die this way with the logo appearing since the hearts update only after voiding. Meaning upon respawning, we immediately die and trigger [Dying on the Title Screen](/_posts/back-in-time.md#dying-on-the-title-screen)
+If voiding in lava is queued, then after voiding during BiT, we are put on **0 hearts**. We won't be able to die this way with the logo appearing since the hearts update only after voiding. Meaning upon respawning, we immediately die and trigger [Dying on the Title Screen](posts/back-in-time#dying-on-the-title-screen)
 
 ## Title Screen features
 
@@ -69,9 +69,9 @@ Epona is part of this state for the time being so with her we can go to the Nort
 
 #### Corrupting the Twilight Barrier
 
-Technically with [Archive Corruption](/_posts/actor-corruption.md) you can corrupt the Lanayru Twilight barrier to not load, since corrupted archives are preserved through resetting the game. With this, it is possible to explore a little further in Lanayru Twilight. If even the Twilight Bulblins and the Gate between Faron and Lanayru are unloaded, then by going all the way around, it is possible to escape Lanayru Twilight as well, making a full playthrough without saving in Back in Time possible. 
+Technically with [Archive Corruption](posts/actor-corruption) you can corrupt the Lanayru Twilight barrier to not load, since corrupted archives are preserved through resetting the game. With this, it is possible to explore a little further in Lanayru Twilight. If even the Twilight Bulblins and the Gate between Faron and Lanayru are unloaded, then by going all the way around, it is possible to escape Lanayru Twilight as well, making a full playthrough without saving in Back in Time possible. 
 
-Note: Some things regarding that route have been tested, while others have not. Since [Saving on the Title Screen](/_posts/back-in-time-save.md) is possible and used in speedruns, it is probably too uninteresting to explore further than that. [Archive Corruption](/_posts/actor-corruption.md) is quite crash heavy if done without proper planning in how much memory you permanently corrupt.
+Note: Some things regarding that route have been tested, while others have not. Since [Saving on the Title Screen](/posts/back-in-time-save) is possible and used in speedruns, it is probably too uninteresting to explore further than that. [Archive Corruption](posts/actor-corruption) is quite crash heavy if done without proper planning in how much memory you permanently corrupt.
 
 ### The real Twilight Kakariko
 
@@ -103,5 +103,5 @@ ZSR Page: https://www.zsr.gg/tp/bit/back-in-time-glitch
 
 More Back in Time:
 
-[Back in Time Saving](/_posts/back-in-time-save.md)
-[Back in Time Equipped (BiTE)](/_posts/back-in-time-equipped.md)
+[Back in Time Saving](/posts/back-in-time-save)
+[Back in Time Equipped (BiTE)](/posts/back-in-time-equipped)

@@ -18,7 +18,7 @@ When resetting the game, most properties get reset to some default value, includ
  - Epona Tamed Event Flag `0x06` on offset `0x01`
  - Default save location `F_SP108` in Room 1 with save point 0 (Faron Spring)
 
-After selecting that specific save you spawn in the Spring of Faron Woods, the map for `F_SP108` that you are first supposed to enter in the second day of Ordon after the Slingshot and Sword tutorials. Of course you could also enter this area just with [Ordon Gate Clip](/_posts/ordon-gate-clip.md) like performed earlier, however then you do not have the properties of the title screen like you do now.
+After selecting that specific save you spawn in the Spring of Faron Woods, the map for `F_SP108` that you are first supposed to enter in the second day of Ordon after the Slingshot and Sword tutorials. Of course you could also enter this area just with [Ordon Gate Clip](/posts/ordon-gate-clip) like performed earlier, however then you do not have the properties of the title screen like you do now.
 
 ### Collection
 
@@ -82,11 +82,11 @@ Because of the Epona Tamed Flag however, another event gets possible to trigger.
 
 ### Beating the game with BiT
 
-To beat the game with BiT, we need to find ways that make it possible to skip the items that are unobtainable. The first obstacle is right when entering Faron Twilight, Midna wants to obtain the Ordon Sword and Ordon Shield from the village. Since the Epona Tamed flag changed the state, meeting this requirement becomes impossible. Fortunately, there is a Bulblin in the Area that helps jumping over the trigger, resulting in skipping this sequence all together and skipping their requirements. We call this [Sword and Shield Skip](/_posts/Sword-and-shield-skip.md)
+To beat the game with BiT, we need to find ways that make it possible to skip the items that are unobtainable. The first obstacle is right when entering Faron Twilight, Midna wants to obtain the Ordon Sword and Ordon Shield from the village. Since the Epona Tamed flag changed the state, meeting this requirement becomes impossible. Fortunately, there is a Bulblin in the Area that helps jumping over the trigger, resulting in skipping this sequence all together and skipping their requirements. We call this [Sword and Shield Skip](/posts/Sword-and-shield-skip)
 
-The Fishing Rod *or actually the Coral Earring* is another item you are supposed to need later in the game to fish a Reekfish for its scent to climb up Snowpeak Summit. Fortunately with another glitch, that being [Map Glitch](/_posts/map-glitch.md), you can climb the Summit freely without the requirement of the scent. This glitch is not possible on certain versions of the game, but even those could get around it with [Wolfos Superjump](/_posts/snowpeak-summit-wolfos-superjump.md).
+The Fishing Rod *or actually the Coral Earring* is another item you are supposed to need later in the game to fish a Reekfish for its scent to climb up Snowpeak Summit. Fortunately with another glitch, that being [Map Glitch](/posts/map-glitch), you can climb the Summit freely without the requirement of the scent. This glitch is not possible on certain versions of the game, but even those could get around it with [Wolfos Superjump](/posts/snowpeak-summit-wolfos-superjump).
 
-Now that we know beating the game is possible, we want to perform Back in Time as early as possible. In the Moonjump speedrun category, that can be done in the first room of the game, however to our current knowledge, in the base game we can only perform it the quickest after [Ordon Gate Clip](/_posts/ordon-gate-clip.md).
+Now that we know beating the game is possible, we want to perform Back in Time as early as possible. In the Moonjump speedrun category, that can be done in the first room of the game, however to our current knowledge, in the base game we can only perform it the quickest after [Ordon Gate Clip](/posts/ordon-gate-clip).
 
 ## Notes
 
