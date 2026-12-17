@@ -17,13 +17,336 @@ This page is a continuation of the [Back in Time](/posts/back-in-time) page.
 
 ## Initialization
 
-During Back in Time, make the logo appear. Then void out and while falling press A or Start to come to go to the file selection menu. If done correctly, you should hear Link's falling scream and the void out sound while you are transitioning to the file selection menu. This causes the game to pause the reload of the map until the next load. This load does not include resetting the game as this resets the voiding property since , unlike Back in Time, this doesn't happen on the same frame as the reset.
+During Back in Time, make the logo appear. Then void out and while falling press A or Start to come to go to the file selection menu. If done correctly, you should hear Link's falling scream and the void out sound while you are transitioning to the file selection menu. This causes the game to pause the reload of the map until the next load. This load does not include resetting the game as this resets the voiding property since, unlike Back in Time, this doesn't happen on the same frame as the reset.
 
-### File selection
+### How does BiTE work? (Brief Summary)
 
 After selecting a file and pressing Start, on the transition to the TV Settings Screen, the game updates your Save information. This includes everything on that file including equipment, flags and save stage information. After the screen fades to black from the TV Settings screen, the property of save stage information get applied to the location where Link should spawn now. 
 
-Respawning from a void is a load where the game reuses the same assets as it just had. The reason it happens is because it compares the `Next Stage` and the `Current Stage` strings. If they match at the point where a respawn is initiated, there is no need to read a new stage arc, saving a bit on loading time. Since we select a save file after the respawn load has been initiated, we cause a **desync** between **assets** and **stage name**. 
+Respawning from a void is a load where the game reuses the same assets as it just had. 
+
+The reason it happens is because it compares the `Next Stage` and the `Current Stage` strings. If they match at the point where voiding is initiated, there is no need to read a new stage arc and the game writes the already used arc in memory, saving a bit on loading time. Since we select a save file after the respawn load has been initiated, we cause a **desync** between **assets** and **stage name**. 
+
+## BiTE in thorough Detail
+
+*This is going to be an in depth look through the code of stage creation, deletion and scene changes to solve how BiTE works*
+
+### Voiding and File Selection overlap
+
+To understand how BiTE works, it is important to understand how stage creation and deletion works since it is a complicated process. In addition to that, it is good to know how both are even initiated. The game for that often goes through scene changes. Those are the fade-outs and fade-ins you can see in various cases such as loading zones, cutscenes, voiding and going to the file selection menu. 
+
+`d_a_title.cpp` (debug lines left out)
+
+```c++
+void daTitle_c::nextScene_proc() {
+    scene_class* playScene;
+
+    //Not black screen already and not resetting
+    if (!fopOvlpM_IsPeek() && !mDoRst::isReset()) {
+        //Map currently running (Title Screen F_SP102)
+        playScene = fopScnM_SearchByID(dStage_roomControl_c::getProcID());
+        
+        //Request: Change this play scene with the file selection screen (NAME_SCENE)
+        fopScnM_ChangeReq(playScene, fpcNm_NAME_SCENE_e, 0, 5);
+
+        mDoGph_gInf_c::setFadeColor(*(JUtility::TColor*)&g_blackColor); //black fade
+    }
+}
+```
+
+`d_s_play.cpp` in `dScnPly_Draw` (voiding also uses it) (debug lines removed)
+
+```c++
+    ...
+    //Not black screen already and not resetting
+    if (!fopOvlpM_IsPeek() && !dComIfG_resetToOpening(i_this)) {
+
+        // Is the Next Stage switch on? It is turned on by voids, loading zones, etc.
+        // It stays on until a new play scene turns it off
+        if (dComIfGp_isEnableNextStage()) {
+
+            // Which wipe the Next Stage asked for (fade, white flash, etc.)
+            u8 wipe = dComIfGp_getNextStageWipe();
+            ...
+
+            // Request: Change this play scene (i_this) with a new play scene".
+            // The new play scene will read the Next Stage to know what to load.
+            int rt = fopScnM_ChangeReq(i_this, fpcNm_PLAY_SCENE_e, l_wipeType[wipe], 5);
+            ...
+        }
+    }
+```
+
+Both callers run `fopScnM_ChangeReq`. 
+
+`f_op_scene_req.cpp`
+
+```c++
+//inside fopScnRq_Request
+    static cPhs__Handler fadeFase[8] = {
+        (cPhs__Handler)fopScnRq_phase_IsDoingOverlap, //starts fade-out
+        (cPhs__Handler)fopScnRq_phase_IsDoneOverlap, //ends fade-out
+        (cPhs__Handler)fopScnRq_phase_Execute, //execute (the general scene change, so deletion and creation of a stage for example)
+        (cPhs__Handler)fopScnRq_phase_ClearOverlap, //starts fade-in
+        (cPhs__Handler)fopScnRq_phase_IsDoneOverlap, //ends fade-in
+        (cPhs__Handler)fopScnRq_phase_Done, //done
+        NULL,
+        NULL,
+    };
+```
+
+Crucially, all the execution steps happen between the fade-out ending and the fade-in starting. The request is already there while the game is starting to fade-out but is not fully black yet. What happens when another scene change request happens while the game is still on the first step of fading out? Inside `fopScnM_ChangeReq` are more checks to see if it should run or refuse the scene change while another is already running. In BiTE, these steps would be first Pressing A to advance to the File Selection, while voiding happens after during its fade-out.
+
+`f_op_scene_mng.cpp`
+
+```c++
+int fopScnM_ChangeReq(scene_class* i_scene, s16 i_procName, s16 param_3, u16 param_4) {
+    //Request the way of how the scene change gets handled
+    fpc_ProcID request_id = fopScnRq_Request(2, i_scene, i_procName, NULL, param_3, param_4);
+    if (request_id == fpcM_ERROR_PROCESS_ID_e) {
+        return 0; //Refused
+    }
+
+    l_scnRqID = request_id;
+    return 1; //Accepted
+}
+```
+
+For the scene change request to be refused, `request_id == fpcM_ERROR_PROCESS_ID_e` must be true. So we need to look how this request can be refused in `fopScnRq_Request`
+
+`f_op_scene_req.cpp`
+
+```c++
+fpc_ProcID fopScnRq_Request(int i_reqType, scene_class* i_scene, s16 i_procName, void* i_data, s16 i_fadename,
+                     u16 i_peektime) {
+    ...
+    scene_request_class* fade_req = NULL;
+    cPhs__Handler* phase_handler = noFadeFase;
+
+    //try to make the order and put it in the scene request queue, calling fpcNdRq_Request
+    //i_reqType == 2 for change request
+    scene_request_class* req = (scene_request_class*)fpcNdRq_Request(
+        sizeof(scene_request_class), i_reqType, (process_node_class*)i_scene, i_procName, i_data,
+        &submethod);
+
+    //If even one of these checks refuse, it sets req == NULL
+    if (req == NULL) {
+        return fpcM_ERROR_PROCESS_ID_e; //Refused
+    }
+
+    //0x7FFF is the state if no fade is currently happening. 
+    //Both voiding and advancing to File Selection are a fade
+    if (i_fadename != 0x7FFF) {
+        phase_handler = fadeFase;
+        fade_req = fopScnRq_FadeRequest(i_fadename, i_peektime); //Tries to start the fade
+        //If no fade could be started, throw away the queue order
+        if (fade_req == NULL) {
+            fpcNdRq_Delete(&req->create_request);
+            return fpcM_ERROR_PROCESS_ID_e; //Refused
+        }
+    }
+    ...
+}
+```
+
+`f_pc_node_req.cpp`
+
+```c++
+node_create_request* fpcNdRq_Request(u32 i_requestSize, int i_reqType,
+                                     process_node_class* i_procNode, s16 i_procName, void* i_data,
+                                     node_create_request_method_class* i_create_req_methods) {
+    node_create_request* req;
+    switch (i_reqType) {
+    ...
+    //ignoring other cases. For BiTE only scene changes are used, so we have i_reqType == 2
+    case 2:
+    //calls fpcNdRq_ChangeNode
+        req = fpcNdRq_ChangeNode(i_requestSize, i_procNode, i_procName, i_data);
+        break;
+    ...
+    }
+}
+
+...
+
+//following fpcNdRq_ChangeNode in the same file
+node_create_request* fpcNdRq_ChangeNode(u32 i_requestSize, process_node_class* i_procNode,
+                                        s16 i_procName, void* i_data) {
+    static cPhs__Handler methods[6] = {
+        (cPhs__Handler)fpcNdRq_phase_IsDeleteTiming, (cPhs__Handler)fpcNdRq_phase_Delete, 
+        (cPhs__Handler)fpcNdRq_phase_IsDeleted,      (cPhs__Handler)fpcNdRq_phase_Create, 
+        (cPhs__Handler)fpcNdRq_phase_IsCreated,      NULL,
+        //wait for delete timing -> delete old scene
+        //wait until deleted -> create new scene
+        //wait until created
+    };
+
+    //if no other order already targets this scene and scene not still being created
+    if (fpcNdRq_IsPossibleTarget(i_procNode) == 1 && fpcNdRq_IsIng(i_procNode) == 0) {
+        //Finally the order how to handle the scene change
+        node_create_request* req = fpcNdRq_Create(i_requestSize);
+        if (req != NULL) {
+            req->phase_handler = methods;
+            req->node_proc.node = i_procNode;
+            req->node_proc.id = i_procNode->base.id;
+            req->layer = i_procNode->base.layer_tag.layer;
+            req->name = i_procName;
+            req->data = i_data;
+        }
+        return req;
+    }
+
+    return NULL; //Refused
+}
+
+```
+
+So there are two checks still that both need to pass to not refuse the scene change. `fpcNdRq_IsPossibleTarget(i_procNode) == 1 && fpcNdRq_IsIng(i_procNode) == 0` must be true.
+
+```c++
+int fpcNdRq_IsPossibleTarget(process_node_class* i_procNode) {
+    //The ID of the scene someone wants to replace (playScene)
+    fpc_ProcID id = ((process_node_class*)i_procNode)->base.id;
+    //Start at the first waiting order in queue
+    request_node_class* req_node = (request_node_class*)l_fpcNdRq_Queue.mpHead;
+
+    //Look at every waiting request
+    while (req_node != NULL) {
+        node_create_request* create_req = req_node->node_create_req;
+        //Is this request a either change (2), delete (1), case(4)? Does it target the same scene?
+        if ((create_req->parameters == 2 || create_req->parameters == 4 ||
+             create_req->parameters == 1) &&
+            create_req->node_proc.id == id)
+        {
+            //In BiTE the scene of voiding out is already taken by the progression to the
+            //File selection stage. The voids scene change order is refused!
+            return 0;
+            //As a note, doing it the opposite way or first voiding and then pressing A to advance
+            //to the File selection, then this scene change is getting refused instead
+        }
+        
+        //Next scene request
+        req_node = (request_node_class*)NODE_GET_NEXT((&req_node->node));
+    }
+
+    //No other waiting request. This will work for the first scene request in order. 
+    //For BiTE this means that the first scene happens while the other fails. That is why Pressing
+    //A on the Title Screen before the voiding is initialized or else the opposite happens
+    return 1;
+}
+
+```
+
+So here we have the prove that a scene change is refused if another is already running. If a void is happening, we can't also go to the file selection during its fadeout. And vice versa, when the fade for advancing to the File Selection is already happening, we can't complete the scene change of the void. Still just in case, we are going to look at the second check with `fpcNdRq_IsIng(i_procNode) == 0` as well.
+
+`f_pc_node_req.cpp`
+
+```c++
+int fpcNdRq_IsIng(process_node_class* i_procNode) {
+    request_node_class* req_node;
+    //The ID of the scene someone wants to replace (playScene)
+    fpc_ProcID id = ((process_node_class*)i_procNode)->base.id;
+    //Look at every waiting request
+    req_node = (request_node_class*)l_fpcNdRq_Queue.mpHead;
+    while (req_node != NULL) {
+        node_create_request* create_req = req_node->node_create_req;
+        // If creating ID matches
+        if (create_req->creating_id == id) {
+            return 1; //Scene still being created
+        }
+        req_node = (request_node_class*)NODE_GET_NEXT((&req_node->node));
+    }
+    return 0; //Scene not is already created. So the check returns true
+}
+```
+
+Lastly to get over with that section, we still need to check the code that requests if a fade is already happening in `fopScnRq_FadeRequest`
+
+`f_op_scene_req.cpp`
+
+```c++
+static scene_request_class* fopScnRq_FadeRequest(s16 i_procname, u16 i_peektime) {
+    overlap_request_class* req = NULL; 
+
+    //Only try if no scene change is currently happening
+    if (!l_fopScnRq_IsUsingOfOverlap) {
+        //Looks if the fade manager already is processing a fade
+        req = fopOvlpM_Request(i_procname, i_peektime);
+        if (req != NULL) {
+            //Fade is taken, set back to false in the last step of the scene change
+            l_fopScnRq_IsUsingOfOverlap = TRUE;
+        }
+    }
+
+    return (scene_request_class*)req;
+}
+```
+
+`f_op_overlap_mng.cpp`
+
+```c++
+overlap_request_class* fopOvlpM_Request(s16 i_procname, u16 i_peektime) {
+    //There is only 1 fade out slot, so only start fade if not taken
+    if (l_fopOvlpM_overlap[0] == NULL) {
+        l_fopOvlpM_overlap[0] = fopOvlpReq_Request(&l_fopOvlpM_Request, i_procname, i_peektime);
+        return l_fopOvlpM_overlap[0];
+    }
+
+    return NULL; //Refused
+}
+```
+
+Technically this block is not reached with just BiTE here since the scene request already refused earlier and thus never started a fade-out. But this check in addition makes BiTE also possible. While the request is asking every frame, it is also refused every frame during the fade to black and stops asking on the blackscreen and gets deleted after. 
+
+*Note: In this process I didn't go over how resetting the game is handled at all*
+
+### What does the voiding during the fade do?
+
+We have so far only talked about the scene changes and how the voiding one gets blocked if you do it while a scene change is already happening. But initializing a scene change and respawning isn't the only thing voiding does. Voiding is very simple, because at the moment the voiding is initialized 
+
+`d_a_alink.cpp` in `startRestartRoom`
+```c++     
+            ...
+            setLastSceneDamage(i_dmgAmount, &i_mode);
+            dStage_restartRoom(setParamData(dComIfGs_getRestartRoomNo(), start_mode, param_1, 0), i_mode, 0);
+
+            if (mProcID != PROC_DEAD) {
+                seStartSystem(Z2SE_FORCE_BACK);
+            }
+            ...
+```
+
+It calls `dStage_restartRoom` in `d_stage.cpp`
+
+```c++
+void dStage_restartRoom(u32 roomParam, u32 mode, int param_2) {
+    dComIfGp_setNextStage(dComIfGp_getStartStageName(), -1, dComIfGs_getRestartRoomNo(), -1, 0.0f,
+                          mode, 0, 0, 0, param_2, 0);
+    dComIfGs_setRestartRoomParam(roomParam);
+}
+```
+
+`dComIfGp_setNextStage` eventually calls `dStage_nextStage_c::set` in `d_stage.cpp`
+
+```c++
+void dStage_nextStage_c::set(const char* i_stage, s8 i_roomId, s16 i_point, s8 i_layer, s8 i_wipe,
+                             u8 i_speed) {
+    if (!enabled) {
+        enabled = true;
+        wipe = i_wipe;
+        wipe_speed = i_speed;
+        dStage_startStage_c::set(i_stage, i_roomId, i_point, i_layer);
+        if (!strcmp(i_stage, "OPENING")) {
+            mDoRst::onReset();
+        }
+    }
+}
+```
+
+This sets certain values in the `Next Stage`. Stage Name and Room ID stay, point and layer get set to `-1` and the `enabled` flag gets set. The void outs reload is refused anyways but the enabled flag being set is crucial because it means that after the fade out to black finishes, the deletion now starts to run. 
+
+### Stage Deletion
+
 
 *This information doesn't yet go over to why certain saves work or not so please continue reading to get an understanding*
 
@@ -79,7 +402,7 @@ The title screen has 10 save points. Those are:
 
  - `20`         : Defeated King Bulblin Cutscene *Warp Kakariko*
  - `53`         : Mirror Chamber Cutscene *Warp Mirror Chamber*
- - `100`        : Demo Movie
+ - `100`        : Demo Movie and Spawn on top of Epona
  - `101`        : Credits
 
 *Note*: each of these spawn points has coordinates and angle to spawn Link at. For simplicity and simply because the position is quite irrelevant, I did not mention those here.
@@ -94,7 +417,7 @@ Layers determine the current actors present on the map. Depending on the point w
 
 The cutscene spawn points `20`, `53`, and `101` can all spawn Link on all the layers. The demo movie one for spawn `100` is the only exception as it needs the `demo00` actors of it present on the map for the transition. Those only seem to exist on layers `0`, `8`, and `10`.
 
-The spawn points `0`, `1`, `3`, can only spawn Link on actors Epona is part of the actor list. Those working layers are `0`, `4`, `8` and `10`. The other spawn points that don't spawn Epona work on all layers.
+The spawn points `0`, `1`, `3`, `100`, can only spawn Link on actors Epona is part of the actor list. Those working layers are `0`, `4`, `8` and `10`. The other spawn points that don't spawn Epona work on all layers.
 
 Most of the layers are unused and have only the basic actors on them. Some have different backgrounds as they are used for cutscenes. The only Actors present are the basic ones for most. Layers that do have a big impact when spawning without a cutscene spawn point are the layers 0, which start the first phase of the King Bulblin Fight, and layer 4, which starts the second phase of the King Bulblin Fight. 
 
@@ -102,11 +425,13 @@ For the King Bulblin Cutscenes you spawn in, the game always tries to spawn Epon
 
 ### BiTE Table
 
-DragonBane0 has created a BiTE table with all of the Savmem actors in this game and their effect on BiTE. You can find this table [here](https://docs.google.com/spreadsheets/d/1rrU7KF9PcrdIb-qs2HvGYCCLHY4mQcIPgNvQtwO2Vdo)
+The following docs sheet is a BiTE table with all of the Savmem actors in this game and their effect on BiTE. You can find this table [here](https://docs.google.com/spreadsheets/d/10ZdCaT4K8wJuyZq5h7zyE9oFPRec25KMXjiXrsBeB9Q)
 
-To read it, in the first column it mentions the Stage, in the second column the Room, in the third the Savepoint and in the fourth the description of what happens. The Savepoint can look something like this `Global: 00->00`. The Global mentioned in this is the layer. The Savmem actor can either be present in a specific layer or in all layers which then is Global. The second value is the Room and the third is the spawn point. Keep in mind that this table here is displaying values in hex and not in decimal like this page has done
+To read it, in the first column it mentions the Stage, in the second column the Room, in the third the Savepoint, in the fourth the description of what happens, in the fifth the conditions for the actor to change your save information and in the 6th certain notes. The Savepoint can look something like this `Global: 00->00`. The Global mentioned in this is the layer. The Savmem actor can either be present in a specific layer or in all layers which then is Global. The second value is the Room and the third is the spawn point.
 
 As you can see in this table, there are no valid save points that lead to any of those cutscene spawn points. If they existed, early desert or even a credits warp would be possible. The only saves we can make use of are ones that spawn in the King Bulblin fight.
+
+Spawn point `100` which is the demo movie might be possible to be reached but has not been experimented with yet. The Spawn point exists in Upper Zora's River in a Layer that doesn't have Epona, however Savmem actors conditions only need to activate in a certain layer, they only get overwritten from other Savmem actors. With [Fanadi Save Lock](/posts/castle-town-fanadi-save-locking) it might be possible to update the Layer and save the game afterwards. Loading the Title Screen demo however is quite useless.
 
 ## King Bulblin Fight
 
