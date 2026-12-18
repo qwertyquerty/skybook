@@ -17,19 +17,25 @@ This page is a continuation of the [Back in Time](/posts/back-in-time) page.
 
 ## Initialization
 
-During Back in Time, make the logo appear. Then void out and while falling press A or Start to come to go to the file selection menu. If done correctly, you should hear Link's falling scream and the void out sound while you are transitioning to the file selection menu. This causes the game to pause the reload of the map until the next load. This load does not include resetting the game as this resets the voiding property since, unlike Back in Time, this doesn't happen on the same frame as the reset.
+During Back in Time, make the logo appear. Then void out and while falling press A or Start to come to go to the file selection menu. If done correctly, you should hear Link's falling scream and the void out sound while you are transitioning to the file selection menu. This load does not include resetting the game as this resets the voiding property since, unlike Back in Time, this doesn't happen on the same frame as the reset.
 
 ### How does BiTE work? (Brief Summary)
 
 After selecting a file and pressing Start, on the transition to the TV Settings Screen, the game updates your Save information. This includes everything on that file including equipment, flags and save stage information. After the screen fades to black from the TV Settings screen, the property of save stage information get applied to the location where Link should spawn now. 
 
-Respawning from a void is a load where the game reuses the same assets as it just had. 
+However Link respawns on the Title Screen with the information of the Save you had. When you start voiding, the game keeps the current stage and room archives in memory in `Stg_00` and `R00_00`.
 
-The reason it happens is because it compares the `Next Stage` and the `Current Stage` strings. If they match at the point where voiding is initiated, there is no need to read a new stage arc and the game writes the already used arc in memory, saving a bit on loading time. Since we select a save file after the respawn load has been initiated, we cause a **desync** between **assets** and **stage name**. 
+The reason it happens is because the developers wanted to save on loading time by loading the same stage when you respawn. For that they only check for three things: 
+
+- Are you currently resetting the game?
+- Is a particular Next Stage flag enabled?
+- Do the Current and Next Stage not match in name?
+
+Voiding does set the Next Stage enabled flag and at the moment the Stage name of the Title Screen `F_SP102` match. So the moment the screen turns black, the game writes the already used arcs in memory, saving a bit on loading time. If anything is currently occupying the `Stg_00` archive, then the next time the game asks for a stage creation, it will use that stage. Since we select a save file after the respawn load has been initiated, we can essentially wrong warp to the Title's Screen stage with all our current progression and in addition cause a **desync** between **assets** and **stage name**. 
 
 ## BiTE in thorough Detail
 
-*This is going to be an in depth look through the code of stage creation, deletion and scene changes to solve how BiTE works*
+*This is going to be an in depth look through the code of stage creation, deletion and scene changes to solve how BiTE works. If this doesn't interest you, feel free to skip ahead to the [BiTE applications](/posts/back-in-time-equipped#working-save-files)!*
 
 ### Voiding and File Selection overlap
 
@@ -133,8 +139,8 @@ fpc_ProcID fopScnRq_Request(int i_reqType, scene_class* i_scene, s16 i_procName,
     if (req == NULL) {
         return fpcM_ERROR_PROCESS_ID_e; //Refused
     }
-
-    //0x7FFF is the state if no fade is currently happening. 
+ 
+    //0x7FFF means that this request wants no fade at all
     //Both voiding and advancing to File Selection are a fade
     if (i_fadename != 0x7FFF) {
         phase_handler = fadeFase;
@@ -213,7 +219,7 @@ int fpcNdRq_IsPossibleTarget(process_node_class* i_procNode) {
     //Look at every waiting request
     while (req_node != NULL) {
         node_create_request* create_req = req_node->node_create_req;
-        //Is this request a either change (2), delete (1), case(4)? Does it target the same scene?
+        //Is this request a either change (2), delete (1), type 4; Does it target the same scene?
         if ((create_req->parameters == 2 || create_req->parameters == 4 ||
              create_req->parameters == 1) &&
             create_req->node_proc.id == id)
@@ -296,7 +302,7 @@ overlap_request_class* fopOvlpM_Request(s16 i_procname, u16 i_peektime) {
 }
 ```
 
-Technically this block is not reached with just BiTE here since the scene request already refused earlier and thus never started a fade-out. But this check in addition makes BiTE also possible. While the request is asking every frame, it is also refused every frame during the fade to black and stops asking on the blackscreen and gets deleted after. 
+Technically this block is not reached with just BiTE here since the scene request already refused earlier and thus never started a fade-out. But this check in addition makes BiTE also possible. While the request is asking every frame, it is also refused every frame during the fade to black and stops asking on the blackscreen. 
 
 *Note: In this process I didn't go over how resetting the game is handled at all*
 
@@ -343,7 +349,7 @@ void dStage_nextStage_c::set(const char* i_stage, s8 i_roomId, s16 i_point, s8 i
 }
 ```
 
-This sets certain values in the `Next Stage`. Stage Name and Room ID stay, point and layer get set to `-1` and the `enabled` flag gets set. The void outs reload is refused anyways but the enabled flag being set is crucial because it means that after the fade out to black finishes, the deletion now starts to run. 
+This sets certain values in the `Next Stage`. Stage Name and Room ID stay, point and layer get set to `-1` and the `enabled` flag gets set. The void outs reload is refused anyways but the enabled flag being set is one crucial difference between loading the File selection normally and performing BiTE when the deletion now starts to run. 
 
 ### Stage Deletion
 
@@ -359,30 +365,30 @@ void dStage_Delete() {
         dComIfG_deleteObjectResMain(demoArcName);
     }
 
-    //Get region flags from memory and apply them to the Stage
+    //Copy current region flags and put them back to the save
     dComIfGs_putSave(dStage_stagInfo_GetSaveTbl(dComIfGp_getStageStagInfo()));
     dStage_roomControl_c::removeRoomDzs();
 
     //If the game is resetting or no next stage enabled flag or 
-    //Next Stage and Current Stage match
+    //Next Stage and Current Stage not match
     if (mDoRst::isReset() || !dComIfGp_isEnableNextStage() ||
         strcmp(dComIfGp_getNextStageName(), dComIfGp_getStartStageName()))
     {
         dStage_roomControl_c::destroyMemoryBlock(); //free per room memory block
 
-        //In a dungeon, rename the first letter of the stage name with X
+        //In a dungeon, rename the first letter of the stage arc with X (so Xtg_00)
         if (dStage_stagInfo_GetSTType(dComIfGp_getStage()->getStagInfo()) == ST_DUNGEON) {
             dRes_info_c* info = dComIfG_getStageResInfo("Stg_00");
             JUT_ASSERT(4579, info != NULL);
             *info->getArchiveName() = 'X';
             dComIfGp_setOldMulti(); //Old Room list remembered
         } else {
-            dComIfG_deleteStageRes("Stg_00"); //Stage freed from memory
+            dComIfG_deleteStageRes("Stg_00"); //Stage arc Stg_00 freed from memory
             dComIfG_deleteStageRes("Xtg_00"); //Leftover Xtg_00 freed from memory
-            dComIfGp_resetOldMulti();         //Rooms freed from memory
+            dComIfGp_resetOldMulti();         //Rooms list removed
         }
     } else {
-        //Nothing is freed, Stg_00 stays in memory
+        //Nothing is freed, keep Stg_00 in memory
         OS_REPORT(">>> ステージデータ保持！\n"); //"Stage data retained!" debug message
     }
 
@@ -471,13 +477,13 @@ static int phase_1(dScnPly_c* i_this) {
         if (layer < 0) {
             dComIfGp_setStartStageLayer(dComIfGp_getLayerOld());
         }
-    }
+    
 
     ...
-    dComIfGp_offEnableNextStage(); //Enables the NextStage flag again
+    dComIfGp_offEnableNextStage(); //Turns the NextStage enabled flag off
 
     ...
-    //If something is already not in Stg_00, it loads the Current Stage data from disc
+    //If nothing is in Stg_00, it loads the Current Stage data from disc
     //It doesn't load from the disc to save on loading time like for a respawn
     if (dComIfG_syncStageRes("Stg_00") < 0) {
         int rt = dComIfG_setStageRes("Stg_00", NULL);
@@ -631,7 +637,7 @@ void dStage_Create() {
 
 In this part, the game loads everything from the `stage.dzs` of the loaded stage archive `Stg_00`, which is with BiTE the Title Screen `F_SP102`. It decides what room to load and the Title Screen only got a single room archive that is also loaded - `R00_00`. The environmental actors from `dKankyo_create`, I have not looked into but there are definitely effects both the stage name and the Stage archive can influence if you experiment enough with BiTE.
 
-If you follow the code's chains, it eventually also continues to load the particular `room.dzs`. In the case of the title screen, as just mentioned with it only having room 0, `room0.dzs` is read. This now spawns everything part of the Title screen relevant to its layer. All of the actors and even Link's Spawn Points get applied here. This covers everything mostly technical about the stage creation of BiTE.
+If you follow the code's chains, it eventually also continues to load the particular `room.dzs` of `R00_00`. This now spawns everything part of the Title screen relevant to its layer. All of the actors and even Link's Spawn Points get applied here. This covers everything mostly technical about the stage creation of BiTE.
 
 ### Stage Properties
 
@@ -643,16 +649,17 @@ The stage string sets other properties hardcoded to the `Current Stage`. The gam
 - Audio Banks ([phase_01](/posts/back-in-time-equipped#phase_01-audio))
 - Epona Speed Dashing Speed
 - Epona Spur Presence (Can press A to speed up or not)
-- Wolf Dashing Speed
 - Stage Layer (Including Twilight State) (see [Layer Impact](/posts/back-in-time-equipped#layers-impact))
 
 There are a lot of things the game does check the current loaded stage archive `Stg_00` for. These include:
 
+- Lighting as well
 - particles set ([phase_2](/posts/back-in-time-equipped#phase_2-particles))
 - message group ([message flow arc in phase_4](/posts/back-in-time-equipped#phase_4-initialize-everything-and-spawn-actors))
 - stage and map type (For the Title Screen it is Overworld)
 - Sky model ([in dStage_Create](/posts/back-in-time-equipped#phase_4-initialize-everything-and-spawn-actors))
-- Area Region Flags (from [phase_1_0](/posts/back-in-time-equipped#phase_1_0) while stage.dzr `STAG` entry is parsed. The Title Screen's uses **Hyrule Field**)
+- Wolf Dashing Speed
+- Area Region Flags (from [phase_1_0](/posts/back-in-time-equipped#phase_1_0) in `stage.dzs`. The Title Screen's uses **Hyrule Field**)
 - Room table (So only room 0 for the Title Screen)
 
 A Save Room with room 0 will always spawn everything of the Title Screen's Room 0. That includes everything part of its assets in the disc including geometry, actors, spawn points, etc. It helps to take a look at the [Ultimate Spreadsheet](https://docs.google.com/spreadsheets/d/1k0NTuDiIaNBX5rRj13oLQvTntA9qR1p7i3H6dElabPg/edit?gid=1925966188#gid=1925966188&range=A8650) which holds information to pretty much everything the stage assets hold.
@@ -667,9 +674,11 @@ The third variable is the spawn point. This game doesn't save the coordinates of
 
 ### Updating Saving Information
 
-To update the save point information, the `Savmem` actor must be present. This actor updates those mentioned variables every frame if present and it's switch conditions are met (e.g. beating a dungeon). The values each variable gets updated to is determined by the parameters of that savmem actor. If two or more `Savmem` actors are present, then the latest spawned in by the disc updates save info in every frame (see [Adam Glitch](/posts/city-in-the-sky-save-warp-malfunction-adam-glitch)).
+To update the save point information, the `Savmem` actor must be present. This actor updates those mentioned variables every frame if present and it's switch conditions are met (e.g. beating a dungeon). The stage point and room being updated to is determined by the parameters of that savmem actor, while the stage name is also saved with the value of the `Current Stage` name. If two or more `Savmem` actors are present, then the latest spawned in by the disc updates save info in every frame (see [Adam Glitch](/posts/city-in-the-sky-save-warp-malfunction-adam-glitch)).
 
 Since this actor needs to be present, there are limited save locations we can use relying on the `Savmem` actors the developers gave us access to in the game assets.
+
+The Title Screen stage does not have a `Savmem` actor. Since we can load its stage assets with a different stage name, it could have had the possibility to update the save point with our current stage name, then we could have essentially applied these spawn points to their stages.
 
 ## Working Save Files
 
@@ -683,7 +692,7 @@ The assets of the Title Screen map `F_SP102` consists of only has one room. That
 
 If our save location is in room `0` that said room has save points. The save information has to have a save point that exists on the title screen map since those only set Link's properties and coordinates. 
 
-The title screen has 10 save points. Those are: 
+The title screen has 10 spawn points. Those are: 
 
  - `0`, `1`, `3`: Spawn on top of Epona
  - `2`, `4`, `5`: Spawn without Epona
@@ -705,7 +714,7 @@ Layers determine the current actors present on the map. Depending on the point w
 
 The cutscene spawn points `20`, `53`, and `101` can all spawn Link on all the layers. The demo movie one for spawn `100` is the only exception as it needs the `demo00` actors of it present on the map for the transition. Those only seem to exist on layers `0`, `8`, and `10`.
 
-The spawn points `0`, `1`, `3`, `100`, can only spawn Link on actors Epona is part of the actor list. Those working layers are `0`, `4`, `8` and `10`. The other spawn points that don't spawn Epona work on all layers.
+The spawn points `0`, `1`, `3`, `100`, can only spawn Link on layers Epona is part of the actor list. Those working layers are `0`, `4`, `8` and `10`. The other spawn points that don't spawn Epona work on all layers.
 
 Most of the layers are unused and have only the basic actors on them. Some have different environments and lighting as they are used for cutscenes (like Layer 9 and 10). The only Actors present are the basic ones for most. Layers that do have a big impact when spawning without a cutscene spawn point are the layers 0, which start the first phase of the King Bulblin Fight, and layer 4, which starts the second phase of the King Bulblin Fight. 
 
